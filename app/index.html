@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pix RN — Detecção de Anomalias (Autoencoders)</title>
+<script>try{var t=localStorage.getItem("tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fs-cap: 13px; --fs-sm: 14px; --fs-body: 15px; --fs-lg: 17px; --fs-h3: 18px;
+  --r-card: 14px; --r-box: 10px; --r-pill: 999px; --max: 1280px;
+}
+:root, [data-theme="light"] {
+  --bg: #f4f5f7; --surface: #ffffff; --surface-2: #eef0f4;
+  --ink: #14171f; --ink-2: #465063; --ink-3: #5b6477;
+  --line: #dfe3ea; --track: #e4e7ed;
+  --acc: #1f4fc4; --acc-soft: #e7edfb;
+  --ok: #14703a; --ok-soft: #e4f3e9;
+  --warn: #b45309; --warn-soft: #fef3c7;
+  --bad: #dc2626; --bad-soft: #fee2e2;
+  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+}
+[data-theme="dark"] {
+  --bg: #0b0e14; --surface: #141922; --surface-2: #1b212c;
+  --ink: #edf0f5; --ink-2: #b4bccb; --ink-3: #98a2b3;
+  --line: #262e3c; --track: #252d3b;
+  --acc: #7aa5ff; --acc-soft: #1a2540;
+  --ok: #4ade80; --ok-soft: #12261a;
+  --warn: #fbbf24; --warn-soft: #2a2010;
+  --bad: #f87171; --bad-soft: #2c1618;
+  --shadow: none;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs-body)/1.5 var(--font-sans);font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit}
+header.site{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line)}
+.top{max-width:var(--max);margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.marca{font-size:18px;font-weight:800}.marca b{color:var(--acc)}
+.esp{flex:1}
+.seg{display:inline-flex;padding:3px;border-radius:var(--r-pill);background:var(--surface-2);gap:2px}
+.seg button{border:0;background:transparent;color:var(--ink-3);padding:6px 14px;border-radius:var(--r-pill);font-size:var(--fs-sm);font-weight:700;cursor:pointer}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.tema{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center;cursor:pointer}
+.tema i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}
+main{max-width:var(--max);margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:20px}
+.kpis{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:16px;box-shadow:var(--shadow)}
+.tile .n{font-size:28px;font-weight:800;line-height:1.1}
+.tile .l{color:var(--ink-3);font-size:var(--fs-cap);margin-top:4px}
+.painel{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+@media(max-width:920px){.painel,.grid2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:20px;box-shadow:var(--shadow)}
+.card h2{margin:0;font-size:var(--fs-h3);font-weight:700}
+.card h3{margin:16px 0 6px;font-size:15px}
+.card p{margin:8px 0;color:var(--ink-2)}
+.card ul{margin:8px 0;padding-left:20px;color:var(--ink-2)}
+.card li{margin:4px 0}
+.sub{color:var(--ink-2);font-size:var(--fs-sm);margin:4px 0 14px}
+.mapa svg{width:100%;height:auto;display:block;max-height:520px}
+.mapa path{stroke:var(--surface);stroke-width:.7;stroke-linejoin:round;cursor:pointer}
+.mapa path:hover{stroke:var(--ink);stroke-width:1.6}
+.mapa path.sel{stroke:var(--ink);stroke-width:2.2}
+.legenda{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:var(--fs-cap);color:var(--ink-2);align-items:center}
+.leg-item{display:flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.badge{display:inline-block;padding:3px 10px;border-radius:var(--r-pill);font-size:var(--fs-cap);font-weight:700}
+.b-out{background:var(--bad-soft);color:var(--bad)}
+.b-ok{background:var(--ok-soft);color:var(--ok)}
+.b-info{background:var(--acc-soft);color:var(--acc)}
+.b-warn{background:var(--warn-soft);color:var(--warn)}
+.aviso{background:var(--warn-soft);color:var(--warn);padding:12px 16px;border-radius:var(--r-box);font-size:var(--fs-sm);border:1px solid var(--line)}
+.metricas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.mbox{background:var(--surface-2);padding:10px 12px;border-radius:var(--r-box)}
+.mbox small{display:block;color:var(--ink-3);font-size:12px}
+.mbox strong{font-size:16px}
+.tabela{width:100%;border-collapse:collapse;font-size:var(--fs-sm);margin-top:10px}
+.tabela th,.tabela td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+.tabela th{color:var(--ink-3);font-size:var(--fs-cap);font-weight:700}
+#tbody-outliers tr{cursor:pointer}
+#tbody-outliers tr:hover{background:var(--surface-2)}
+code{background:var(--surface-2);padding:2px 6px;border-radius:5px;font-size:13px;color:var(--acc)}
+#tip{position:fixed;z-index:30;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;font-size:var(--fs-cap);box-shadow:0 8px 24px rgba(0,0,0,.18);display:none;max-width:260px}
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="top">
+    <div class="marca">Pix <b>RN</b> · Autoencoders</div>
+    <div class="seg" id="seg-aba">
+      <button data-aba="painel" class="on">Painel Interativo</button>
+      <button data-aba="metodologia">Metodologia &amp; Glossário</button>
+    </div>
+    <span class="esp"></span>
+    <div id="controles-painel" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <div class="seg" id="seg-modo"><button data-modo="pf" class="on">Pessoa Física (PF)</button><button data-modo="geral">Geral (PF + PJ)</button></div>
+      <div class="seg" id="seg-p"><button data-p="95" class="on">P95</button><button data-p="97.5">P97.5</button><button data-p="99">P99</button></div>
+    </div>
+    <button class="tema" id="btn-tema" title="Alternar tema"><i></i></button>
+  </div>
+</header>
+<div id="tip"></div>
+
+<!-- ABA 1: PAINEL INTERATIVO -->
+<main id="view-painel">
+  <div class="kpis" id="kpis"></div>
+  <div class="painel">
+    <section class="card mapa">
+      <h2>Mapa Espacial de Anomalias — Rio Grande do Norte</h2>
+      <p class="sub">Cor baseada no Erro Quadrático de Reconstrução (MSE). Clique em um município para ver o histórico.</p>
+      <div id="mapa-box">Carregando mapa do IBGE…</div>
+      <div class="legenda">
+        <span class="leg-item"><i class="sw" style="background:#dc2626"></i> Potencial Anomalia (&gt; limiar)</span>
+        <span class="leg-item"><i class="sw" style="background:#f59e0b"></i> Atenção (próximo ao limiar)</span>
+        <span class="leg-item"><i class="sw" style="background:#3b82f6;opacity:.45"></i> Comportamento Esperado</span>
+      </div>
+    </section>
+    <section class="card" id="detalhe-box">
+      <h2>Detalhe do Município</h2>
+      <p class="sub">Clique em qualquer município no mapa ou na tabela abaixo.</p>
+    </section>
+  </div>
+  <section class="card">
+    <h2>Municípios Identificados como Outliers Espaciais</h2>
+    <p class="sub">Ordenados pelo maior erro de reconstrução (MSE) no recorte atual.</p>
+    <div style="overflow-x:auto">
+      <table class="tabela">
+        <thead><tr><th>Município</th><th>MSE</th><th>Principal Variável do Erro</th><th>Valor/Hab (Mês)</th><th>Ticket Médio</th><th>Consenso (AE/IF/LOF)</th></tr></thead>
+        <tbody id="tbody-outliers"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- ABA 2: METODOLOGIA & GLOSSÁRIO -->
+<main id="view-metodologia" style="display:none">
+  <div class="aviso">
+    <b>Nota Metodológica Importante:</b> Anomalia estatística <b>não significa fraude financeira</b>. Os dados públicos do Banco Central são agregados por município e mês, sem rótulos. Um erro elevado indica um padrão econômico, demográfico ou sazonal atípico (ex.: turismo, parques eólicos, indústrias locais ou 13º salário).
+  </div>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>1. Fontes de Dados Oficiais</h2>
+      <ul>
+        <li><b>Banco Central do Brasil (Dados Abertos / API Olinda):</b> Séries mensais de quantidade e volume de transações Pix (Pagador e Recebedor, PF e PJ) para os 167 municípios do RN (UF 24). O mês corrente incompleto é descartado para evitar falsos outliers.</li>
+        <li><b>IBGE (Localidades e SIDRA):</b> População e densidade demográfica (Censo 2022) e PIB municipal. Usados para normalização <i>per capita</i> e contexto socioeconômico.</li>
+      </ul>
+      <h3>Por que dois recortes (PF vs. Geral)?</h3>
+      <p>Na base <b>Geral (PF + PJ)</b>, grandes empresas e projetos de infraestrutura (como parques eólicos) geram volumes corporativos que dominam a variância. Isolar <b>Pessoa Física (PF)</b> limpa essa distorção e revela o comportamento real da população.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. Como funciona o Autoencoder e o MSE</h2>
+      <p>O <b>Autoencoder</b> é uma rede neural não supervisionada treinada para comprimir as variáveis de entrada em um gargalo (<i>bottleneck</i>) e reconstruí-las na saída.</p>
+      <ul>
+        <li><b>Comportamento Esperado:</b> Municípios/meses que seguem o padrão estadual são reconstruídos com erro baixo.</li>
+        <li><b>Potencial Anomalia:</b> Padrões atípicos geram alto <b>MSE (Erro Quadrático Médio de Reconstrução)</b>.</li>
+        <li><b>Explicabilidade:</b> Decompondo o erro por variável, apontamos qual atributo mais pesou na classificação.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>3. Limiares de Sensibilidade (P95, P97.5 e P99)</h2>
+      <p>Sem rótulos prévios, o corte é definido por percentis da distribuição do MSE:</p>
+      <ul>
+        <li><span class="badge b-warn">P95 (Top 5%)</span> Limiar principal; identifica os 5% de observações mais atípicas (~9 municípios no RN).</li>
+        <li><span class="badge b-warn">P97.5 (Top 2,5%)</span> Limiar intermediário (~5 municípios).</li>
+        <li><span class="badge b-out">P99 (Top 1%)</span> Limiar rigoroso; isola apenas os casos mais extremos (~2 municípios).</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>4. Validação por Consenso (AE, IF e LOF)</h2>
+      <p>Para validar a consistência sem <i>ground truth</i>, cruzamos o Autoencoder com duas famílias clássicas de algoritmos não supervisionados:</p>
+      <ul>
+        <li><b>Isolation Forest (IF):</b> Isola outliers via árvores de particionamento aleatório.</li>
+        <li><b>Local Outlier Factor (LOF):</b> Detecta desvios de densidade em relação aos vizinhos locais.</li>
+      </ul>
+      <p>Municípios com <b>2 ou 3 votos</b> possuem alta confiabilidade estatística.</p>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>5. Glossário das Variáveis de Erro</h2>
+    <p class="sub">Entenda o que significa cada variável exibida na coluna "Principal Variável do Erro".</p>
+    <div style="overflow-x:auto">
+      <table class="tabela">
+        <thead><tr><th>Variável</th><th>O que mede</th><th>Interpretação quando gera erro alto</th></tr></thead>
+        <tbody>
+          <tr><td><code>vl_por_hab</code> / <code>vl_pf_por_hab</code></td><td>Volume mensal Pix dividido pela população.</td><td>Movimentação financeira <i>per capita</i> muito acima (turismo/empresas) ou abaixo da mediana estadual.</td></tr>
+          <tr><td><code>qt_por_hab</code> / <code>qt_pf_por_hab</code></td><td>Quantidade mensal de transações por habitante.</td><td>Uso muito intenso ou baixa bancarização digital no município.</td></tr>
+          <tr><td><code>ticket_medio</code> / <code>ticket_medio_pf</code></td><td>Valor médio por transação (Valor / Quantidade).</td><td>Transações unitárias atipicamente elevadas ou muito fragmentadas.</td></tr>
+          <tr><td><code>prop_qt_pj</code></td><td>Participação de transações de Pessoa Jurídica.</td><td>Forte concentração comercial, industrial ou de parques energéticos.</td></tr>
+          <tr><td><code>prop_pagador_pf</code></td><td>Proporção de transações PF iniciadas como pagador.</td><td>Desequilíbrio entre o perfil de consumo (pagador) e recebimento local.</td></tr>
+          <tr><td><code>razao_recebedor_pagador_vl</code> / <code>_pf</code></td><td>Razão entre valor recebido e valor pago via Pix.</td><td>Fluxo líquido atípico de entrada (turismo/remessas) ou saída de recursos.</td></tr>
+          <tr><td><code>cv_vl_mensal</code> / <code>cv_vl_pf_mensal</code></td><td>Coeficiente de variação do volume nos últimos 12 meses.</td><td>Alta volatilidade, sazonalidade forte ou choques pontuais no ano.</td></tr>
+          <tr><td><code>pib_per_capita</code></td><td>PIB municipal dividido pela população (IBGE).</td><td>Anomalia estrutural: riqueza econômica muito distante da média do estado.</td></tr>
+          <tr><td><code>densidade_demografica</code></td><td>Habitantes por km² (IBGE).</td><td>Anomalia demográfica: cidades muito urbanizadas (ex.: Natal, Parnamirim) frente ao interior.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmtR = v => "R$ " + Number(v).toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fmtN = v => Number(v).toLocaleString("pt-BR");
+let geoRN = null, dadosEsp = null, serieAtual = null;
+let modo = "pf", percentil = 95, selecionado = "2408102";
+
+function projecao(fc) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  const varre = c => typeof c[0] === "number"
+    ? (x0 = Math.min(x0, c[0]), x1 = Math.max(x1, c[0]), y0 = Math.min(y0, c[1]), y1 = Math.max(y1, c[1]))
+    : c.forEach(varre);
+  fc.features.forEach(f => varre(f.geometry.coordinates));
+  const k = Math.cos((y0 + y1) / 2 * Math.PI / 180), e = 600 / ((x1 - x0) * k);
+  return { H: (y1 - y0) * e, pt: (lo, la) => [((lo - x0) * k * e).toFixed(1), ((y1 - la) * e).toFixed(1)] };
+}
+
+function caminho(f, pr) {
+  const g = f.geometry, polis = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+  return polis.map(po => po.map(an => "M" + an.map(p => pr.pt(p[0], p[1]).join(",")).join("L") + "Z").join("")).join("");
+}
+
+function corMunicipio(m, limiar) {
+  if (!m) return "var(--track)";
+  if (m.is_outlier) return "#dc2626";
+  if (m.mse_ae > limiar * 0.7) return "#f59e0b";
+  const op = 0.22 + 0.55 * Math.min(1, m.mse_ae / limiar);
+  return `rgba(59, 130, 246, ${op.toFixed(2)})`;
+}
+
+function renderMapa() {
+  if (!geoRN || !dadosEsp) return;
+  const pr = projecao(geoRN);
+  const paths = geoRN.features.map(f => {
+    const cod = String(f.properties.codarea), m = dadosEsp.municipios[cod];
+    return `<path data-cod="${cod}" class="${cod === selecionado ? "sel" : ""}" d="${caminho(f, pr)}" fill="${corMunicipio(m, dadosEsp.limiar)}"></path>`;
+  }).join("");
+  $("#mapa-box").innerHTML = `<svg viewBox="0 0 600 ${pr.H.toFixed(0)}">${paths}</svg>`;
+}
+
+function renderKPIs() {
+  const d = dadosEsp;
+  $("#kpis").innerHTML = `
+    <div class="tile"><div class="n">${d.total}</div><div class="l">Municípios analisados (RN)</div></div>
+    <div class="tile"><div class="n" style="color:var(--bad)">${d.qtd_outliers}</div><div class="l">Outliers espaciais (P${d.percentil})</div></div>
+    <div class="tile"><div class="n">${d.limiar.toFixed(3)}</div><div class="l">Limiar MSE (P${d.percentil})</div></div>
+    <div class="tile"><div class="n" style="color:var(--acc)">${d.qtd_consenso}</div><div class="l">Consenso (≥ 2 algoritmos)</div></div>`;
+}
+
+function renderTabela() {
+  const lista = Object.values(dadosEsp.municipios).filter(m => m.is_outlier).sort((a, b) => b.mse_ae - a.mse_ae);
+  $("#tbody-outliers").innerHTML = lista.map(m => `
+    <tr data-cod="${m.cod_ibge}">
+      <td><b>${m.nome}</b></td>
+      <td style="color:var(--bad);font-weight:700">${m.mse_ae.toFixed(3)}</td>
+      <td><span class="badge b-info">${m.principal_variavel_erro}</span></td>
+      <td>${fmtR(m.vl_por_hab)}</td>
+      <td>${fmtR(m.ticket_medio)}</td>
+      <td>${m.consenso_votos} / 3 votos</td>
+    </tr>`).join("");
+}
+
+function svgSerieTemporal(serie, limiar) {
+  if (!serie.length) {
+    serieAtual = null;
+    return `<p class="sub">Sem dados temporais para este município.</p>`;
+  }
+  const W = 460, H = 200, L = 46, R = 14, T = 16, B = 28;
+  const maxY = Math.max(limiar * 1.25, ...serie.map(s => s.mse)) * 1.05;
+  const X = i => L + (W - L - R) * (i / Math.max(1, serie.length - 1));
+  const Y = v => T + (H - T - B) * (1 - v / maxY);
+
+  serieAtual = { serie, limiar, W, H, L, R, T, B, maxY };
+
+  let gradeY = "";
+  for (let k = 0; k <= 3; k++) {
+    const val = (maxY * k) / 3;
+    const y = Y(val).toFixed(1);
+    gradeY += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`
+            + `<text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink-3)">${val.toFixed(2)}</text>`;
+  }
+
+  const line = serie.map((s, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(s.mse).toFixed(1)}`).join("");
+  const yLim = Y(limiar).toFixed(1);
+  const pts = serie.map((s, i) => s.anomalia
+    ? `<circle cx="${X(i).toFixed(1)}" cy="${Y(s.mse).toFixed(1)}" r="3.8" fill="#dc2626"/>`
+    : "").join("");
+
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    ${gradeY}
+    <line x1="${L}" x2="${W - R}" y1="${yLim}" y2="${yLim}" stroke="#f59e0b" stroke-dasharray="4 4" stroke-width="1.5"/>
+    <text x="${W - R}" y="${(+yLim - 4).toFixed(1)}" text-anchor="end" font-size="11" font-weight="600" fill="#f59e0b">Limiar P95 (${limiar.toFixed(2)})</text>
+    <path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2"/>
+    ${pts}
+    <line id="cur-tmp" y1="${T}" y2="${H - B}" stroke="var(--ink-3)" stroke-dasharray="2 2" style="display:none"/>
+    <circle id="dot-tmp" r="4.5" fill="var(--acc)" stroke="var(--surface)" stroke-width="1.5" style="display:none"/>
+    <text x="${L}" y="${H - 6}" font-size="11" fill="var(--ink-3)">${serie[0].data}</text>
+    <text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--ink-3)">${serie[serie.length - 1].data}</text>
+    <rect id="hit-tmp" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" style="cursor:crosshair"/>
+  </svg>`;
+}
+
+async function renderDetalhe(cod) {
+  selecionado = cod;
+  renderMapa();
+  const m = dadosEsp.municipios[cod];
+  if (!m) return;
+  const rTmp = await fetch(`/api/temporal/${cod}?modo=${modo}`).then(r => r.json());
+  const badge = m.is_outlier ? `<span class="badge b-out">Potencial Anomalia</span>` : `<span class="badge b-ok">Comportamento Esperado</span>`;
+  $("#detalhe-box").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${m.nome}</h2>${badge}</div>
+    <p class="sub">${m.microrregiao} · População: ${fmtN(m.populacao)} hab.</p>
+    <div class="metricas">
+      <div class="mbox"><small>Erro de Reconstrução (MSE)</small><strong>${m.mse_ae.toFixed(4)}</strong></div>
+      <div class="mbox"><small>Principal Variável do Erro</small><strong style="color:var(--acc)">${m.principal_variavel_erro}</strong></div>
+      <div class="mbox"><small>Valor Pix / Hab (Mês)</small><strong>${fmtR(m.vl_por_hab)}</strong></div>
+      <div class="mbox"><small>Ticket Médio</small><strong>${fmtR(m.ticket_medio)}</strong></div>
+    </div>
+    <h3 style="margin:16px 0 6px;font-size:15px">Evolução Temporal do Erro (MSE Mensal)</h3>
+    ${svgSerieTemporal(rTmp.serie, rTmp.limiar)}`;
+}
+
+async function carregarTudo() {
+  if (!geoRN) geoRN = await fetch("/geo/rn").then(r => r.json());
+  dadosEsp = await fetch(`/api/espacial?modo=${modo}&percentil=${percentil}`).then(r => r.json());
+  renderKPIs();
+  renderMapa();
+  renderTabela();
+  renderDetalhe(selecionado);
+}
+
+document.addEventListener("click", e => {
+  const ba = e.target.closest("#seg-aba button");
+  if (ba) {
+    const isPainel = ba.dataset.aba === "painel";
+    document.querySelectorAll("#seg-aba button").forEach(b => b.classList.toggle("on", b === ba));
+    $("#view-painel").style.display = isPainel ? "flex" : "none";
+    $("#view-metodologia").style.display = isPainel ? "none" : "flex";
+    $("#controles-painel").style.display = isPainel ? "flex" : "none";
+    $("#tip").style.display = "none";
+    return;
+  }
+  const bm = e.target.closest("#seg-modo button");
+  if (bm) {
+    modo = bm.dataset.modo;
+    document.querySelectorAll("#seg-modo button").forEach(b => b.classList.toggle("on", b === bm));
+    carregarTudo();
+  }
+  const bp = e.target.closest("#seg-p button");
+  if (bp) {
+    percentil = bp.dataset.p;
+    document.querySelectorAll("#seg-p button").forEach(b => b.classList.toggle("on", b === bp));
+    carregarTudo();
+  }
+  const p = e.target.closest("[data-cod]");
+  if (p) renderDetalhe(p.dataset.cod);
+  if (e.target.closest("#btn-tema")) {
+    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem("tema", t);
+  }
+});
+
+document.addEventListener("mousemove", e => {
+  const tip = $("#tip");
+
+  const hit = e.target.closest && e.target.closest("#hit-tmp");
+  if (hit && serieAtual) {
+    const { serie, L, R, T, B, W, H, maxY } = serieAtual;
+    const rect = hit.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const idx = Math.round(frac * (serie.length - 1));
+    const s = serie[idx];
+
+    const x = L + (W - L - R) * (idx / Math.max(1, serie.length - 1));
+    const y = T + (H - T - B) * (1 - s.mse / maxY);
+
+    const cur = $("#cur-tmp"), dot = $("#dot-tmp");
+    if (cur && dot) {
+      cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.style.display = "";
+      dot.setAttribute("cx", x); dot.setAttribute("cy", y);
+      dot.setAttribute("fill", s.anomalia ? "#dc2626" : "var(--acc)");
+      dot.style.display = "";
+    }
+
+    const status = s.anomalia
+      ? `<span style="color:var(--bad);font-weight:700">Potencial Anomalia</span>`
+      : `<span style="color:var(--ok);font-weight:700">Normal</span>`;
+    tip.innerHTML = `<b>Mês: ${s.data}</b><br>MSE: <b>${s.mse.toFixed(4)}</b><br>Valor/hab: ${fmtR(s.vl_hab)}<br>${status}`;
+    tip.style.display = "block";
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - 270) + "px";
+    tip.style.top = Math.min(e.clientY + 14, innerHeight - 120) + "px";
+    return;
+  }
+
+  const cur = $("#cur-tmp"), dot = $("#dot-tmp");
+  if (cur) cur.style.display = "none";
+  if (dot) dot.style.display = "none";
+
+  const p = e.target.closest && e.target.closest("path[data-cod]");
+  if (!p || !dadosEsp) { tip.style.display = "none"; return; }
+  const m = dadosEsp.municipios[p.dataset.cod];
+  if (!m) return;
+  tip.innerHTML = `<b>${m.nome}</b><br>MSE: <b>${m.mse_ae.toFixed(3)}</b><br>Causa: ${m.principal_variavel_erro}<br>Valor/hab: ${fmtR(m.vl_por_hab)}`;
+  tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - 270) + "px";
+  tip.style.top = Math.min(e.clientY + 14, innerHeight - 120) + "px";
+});
+
+carregarTudo();
+</script>
+</body>
+</html>
