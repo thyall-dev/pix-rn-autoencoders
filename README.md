@@ -55,7 +55,7 @@ uv run pytest -v --cov=src/pix_rn --cov=app --cov-report=term-missing
 ```bash
 uv run uvicorn app.main:app --reload
 ```
-Acesse **`[http://127.0.0.1:8000](http://127.0.0.1:8000)`** no navegador.
+Acesse **[http://127.0.0.1:8000](http://127.0.0.1:8000)** no navegador.
 
 ---
 
